@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.0] - 2026-12-15
+
+### Added
+- **Portable GPU Compute Backend (`wgpu` + WGSL)**: Offloads per-pixel geodesic RK4 integration (Schwarzschild and Cartesian Kerr-Schild) and disk/star/planet shading to Metal, Vulkan, and DX12 — achieving **19.3×** speedup in Kerr-Schild `220×65` (2.00 ms / ~500 FPS on Apple M2) and **36.0×** in 4× SSAA (4.25 ms).
+- **Explicit Backend Selection & Automatic CPU Fallback**: Added `--backend auto|gpu|cpu` (`--gpu`, `--cpu`) CLI flags, HUD backend indicator, and automatic fallback to the `f64` Rayon CPU reference renderer when no hardware GPU is available (explicitly rejecting software adapters such as `llvmpipe`/WARP) or on runtime errors.
+- **Configurable Supersampling (`--samples 1|2|4`)**: Optional subpixel SSAA to reduce aliasing on the thin photon ring and stars without altering the physical model.
+- **Accuracy, Fallback & Profiled Benchmark Suite**: Added GPU (`f32`) vs CPU (`f64`) accuracy tests across Schwarzschild, Kerr-Schild (`a = 0.90M` and `0.99M`), `PhotonRing`, `CloseHorizon`, and 4× SSAA (`99.79%–100.00%` within `≤ 3` sRGB levels), plus compute vs. readback timing breakdown in `examples/bench.rs`.
+
+### Changed
+- **Minimum Supported Rust Version**: Updated from Rust 1.80+ to Rust 1.87+ (required by `wgpu` 31).
+
 ## [1.0.0] - 2026-11-18
 
 ### Added

@@ -1,6 +1,6 @@
 [package]
 name = "black-hole-ascii"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 authors = ["PedroSmaxY <pedrohenrique.nv@icloud.com>"]
 description = "Gargantua-class relativistic black hole simulator in TrueColor ANSI Half-Block geodesic raymarching"
