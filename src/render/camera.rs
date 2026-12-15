@@ -242,6 +242,22 @@ impl Camera {
         basis: (Vec3, Vec3, Vec3, Vec3),
         beta: Vec3,
     ) -> Ray {
+        self.generate_ray_offset(u, v, 0.5, 0.5, cols, v_height, mode, basis, beta)
+    }
+
+    #[inline(always)]
+    pub fn generate_ray_offset(
+        &self,
+        u: usize,
+        v: usize,
+        ox: f64,
+        oy: f64,
+        cols: usize,
+        v_height: usize,
+        mode: RenderMode,
+        basis: (Vec3, Vec3, Vec3, Vec3),
+        beta: Vec3,
+    ) -> Ray {
         let (pos, forward, right, up) = basis;
         let char_aspect = match mode {
             RenderMode::Ascii => 2.0,
@@ -252,8 +268,8 @@ impl Camera {
         let half_h = (0.5 * self.fov_y_rad).tan();
         let half_w = half_h * aspect;
 
-        let nx = (2.0 * (u as f64 + 0.5) / cols as f64) - 1.0;
-        let ny = 1.0 - (2.0 * (v as f64 + 0.5) / v_height as f64);
+        let nx = (2.0 * (u as f64 + ox) / cols as f64) - 1.0;
+        let ny = 1.0 - (2.0 * (v as f64 + oy) / v_height as f64);
 
         let raw_dir = (forward + right * (nx * half_w) + up * (ny * half_h)).normalize();
         let dir = Self::aberrate_ray(raw_dir, beta);

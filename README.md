@@ -1,9 +1,9 @@
 # black-hole-ascii
 
 > **Real-Time 4D Kerr-Schild Relativistic Black Hole Simulator in Pure Rust**  
-> *Rendered directly in your terminal using 24-bit TrueColor ANSI Half-Block & ASCII Geodesic Raymarching — 100% CPU, zero GPU dependencies.*
+> *Rendered directly in your terminal using 24-bit TrueColor ANSI Half-Block & ASCII Geodesic Raymarching — portable GPU compute (`wgpu` WGSL) with automatic `f64` CPU Rayon reference & fallback.*
 
-[![Rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg?style=flat-square&logo=rust)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.87%2B-orange.svg?style=flat-square&logo=rust)](https://www.rust-lang.org)
 [![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg?style=flat-square)](https://github.com/PedroSmaxY/black-hole-ascii/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg?style=flat-square)]()
@@ -94,7 +94,7 @@ As $M \to 0$, the event horizon contracts, blackbody Hawking radiation heats fro
 ### Option 1: Pre-built Binaries (Recommended)
 Download the latest release for **Windows**, **macOS (Apple Silicon / Intel)**, or **Linux (x64 / ARM64)** from the [Releases](https://github.com/PedroSmaxY/black-hole-ascii/releases) page and run it in any 24-bit TrueColor terminal (Windows Terminal, iTerm2, Ghostty, Kitty, WezTerm, Alacritty).
 
-### Option 2: Build from Source (Rust 1.80+)
+### Option 2: Build from Source (Rust 1.87+)
 ```bash
 git clone https://github.com/PedroSmaxY/black-hole-ascii.git
 cd black-hole-ascii
@@ -102,8 +102,16 @@ cargo run --release
 ```
 
 #### CLI Flags
+- `--backend auto|gpu|cpu` (or shorthand `--gpu`, `--cpu`) — Select rendering backend (default: `auto`, which uses GPU when available and falls back explicitly to CPU with a diagnostic message on `stderr` if no compatible adapter is found or a GPU runtime error occurs).
+- `--samples 1|2|4` — Subpixel supersampling (SSAA) per pixel (default: `1`; `4` enables 2×2 SSAA to reduce aliasing on the thin photon ring and stars without altering the physical model).
 - `--ascii` — Start directly in Classic Monospace ASCII mode.
 - `--lang pt` or `--lang en` — Override automatic OS language detection (auto-detects Portuguese/English on Windows, macOS, and Linux).
+
+### GPU & CPU Backends, Precision, and Limitations
+- **GPU Compute (`wgpu` + WGSL `f32`)**: Offloads per-pixel geodesic RK4 integration (both Schwarzschild and Cartesian Kerr-Schild) and disk/star/planet shading to Metal (macOS), Vulkan (Linux/Windows), or DX12 (Windows). Camera setup, input, HUD, separable bloom/ACES post-processing, and ANSI output remain on the CPU.
+- **CPU Reference (`Rayon` + `f64`)**: Always preserved as the reference implementation (`--cpu`) and automatic fallback.
+- **Numerical Precision**: Portable WGSL does not support `f64` (`wgpu::Features::SHADER_F64` is Vulkan/SPIR-V only and unavailable on Metal/DX12/WebGPU). Camera basis/aberration parameters are computed in `f64` on the CPU, and the WGSL Kerr-Schild integrator uses cancellation-safe `r²` and split `h_denom` formulations in `f32`. Measured against CPU `f64` across Schwarzschild and Kerr-Schild (`a = 0.90M` and `a = 0.99M`), including `PhotonRing` and `CloseHorizon` presets: **99.79%–100.00%** of pixels stay within `≤ 3` sRGB levels (`p99 diff = 0`, `HDR MAE ≤ 5e-5`).
+- **When GPU may not be faster**: Because each frame requires GPU command submission and staging-buffer readback (`~0.2–0.35 ms` on Apple Silicon unified memory; higher over discrete PCIe), very small terminal grids (`≤ 60×20` in Schwarzschild) see little benefit or can be faster on CPU. Use `--cpu` when running headless without a GPU driver or on tiny terminals.
 
 ---
 
@@ -126,14 +134,39 @@ cargo run --release
 
 ---
 
-## Real CPU Benchmark
+## CPU vs GPU Benchmark
 
-Measured with `cargo run --release --example bench` (Half-Block + Separable 2D HDR Bloom + ACES Tone Mapping + Cube-Map Starfield):
+Measured with `cargo run --release --example bench` on **Apple M2** (8-core CPU / 8-core Metal GPU, 16 GB unified memory, macOS), Half-Block + Separable 2D HDR Bloom + ACES Tone Mapping + GalacticSky + ANSI flush (`20` frames averaged after warmup; `GPU comp` = compute-only sync, `GPU readb` = staging copy + map + CPU copy, `GPU total` = full single-submit frame including post-processing and ANSI flush):
 
-| Metric | `80x24` (3,840 px) | `120x40` (9,600 px) | `180x50` (18,000 px) | `220x65` (28,600 px) |
-| :--- | ---: | ---: | ---: | ---: |
-| **Schwarzschild (`a=0`)** | 2.24 ms (**446.4 FPS**) | 4.29 ms (**232.9 FPS**) | 7.66 ms (**130.5 FPS**) | 11.98 ms (**83.5 FPS**) |
-| **Kerr-Schild (`a=0.90M`)** | 5.42 ms (**184.6 FPS**) | 14.05 ms (**71.2 FPS**) | 23.05 ms (**43.4 FPS**) | 38.01 ms (**26.3 FPS**) |
+### Schwarzschild (`a = 0`, 1 spp)
+
+| Resolution | Pixels | CPU (`f64`) | GPU comp | GPU readback | GPU total (`f32`) | Speedup |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `60x20` | 2,400 | 1.31 ms | 0.47 ms | 0.22 ms | 0.88 ms | **1.50×** |
+| `80x24` | 3,840 | 1.89 ms | 0.37 ms | 0.21 ms | 0.86 ms | **2.19×** |
+| `120x40` | 9,600 | 4.37 ms | 0.41 ms | 0.18 ms | 1.04 ms | **4.20×** |
+| `180x50` | 18,000 | 7.90 ms | 0.49 ms | 0.20 ms | 1.55 ms | **5.11×** |
+| `220x65` | 28,600 | 12.09 ms | 0.63 ms | 0.20 ms | 1.49 ms | **8.13×** |
+| `300x90` | 54,000 | 25.12 ms | 1.05 ms | 0.27 ms | 1.94 ms | **12.92×** |
+
+### Kerr-Schild (`a = 0.90M`, 1 spp)
+
+| Resolution | Pixels | CPU (`f64`) | GPU comp | GPU readback | GPU total (`f32`) | Speedup |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `60x20` | 2,400 | 3.64 ms | 0.61 ms | 0.18 ms | 1.45 ms | **2.52×** |
+| `80x24` | 3,840 | 5.87 ms | 0.50 ms | 0.35 ms | 1.17 ms | **5.01×** |
+| `120x40` | 9,600 | 14.57 ms | 0.73 ms | 0.23 ms | 1.42 ms | **10.29×** |
+| `180x50` | 18,000 | 27.90 ms | 0.88 ms | 0.29 ms | 1.41 ms | **19.73×** |
+| `220x65` | 28,600 | 38.68 ms | 1.21 ms | 0.25 ms | 2.00 ms | **19.31×** |
+| `300x90` | 54,000 | 72.40 ms | 1.91 ms | 0.27 ms | 3.07 ms | **23.56×** |
+
+### Kerr-Schild (`a = 0.90M`, 4× SSAA Quality Mode — `--samples 4`)
+
+| Resolution | Pixels | CPU (`f64`) | GPU comp | GPU readback | GPU total (`f32`) | Speedup |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `120x40` | 9,600 | 52.38 ms | 1.82 ms | 0.21 ms | 2.09 ms | **25.03×** |
+| `180x50` | 18,000 | 95.08 ms | 2.55 ms | 0.22 ms | 2.95 ms | **32.19×** |
+| `220x65` | 28,600 | 152.90 ms | 3.79 ms | 0.22 ms | 4.25 ms | **36.01×** |
 
 ---
 

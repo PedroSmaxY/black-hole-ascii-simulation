@@ -115,6 +115,7 @@ impl Hud {
         planet_enabled: bool,
         show_help: bool,
         lang: Lang,
+        backend_tag: &str,
     ) {
         let cols = buffer.cols;
         let lines = buffer.lines;
@@ -185,7 +186,7 @@ impl Hud {
             Lang::En => ("You", "Earth", "Star"),
         };
         let status_full = format!(
-            "{} {} · {} {} ({:.2}x) · Doppler: {} · {}: {}{} · {:.0} FPS",
+            "{} {} · {} {} ({:.2}x) · Doppler: {} · {}: {} · [{}]{} · {:.0} FPS",
             you_lbl,
             local_str,
             earth_lbl,
@@ -194,10 +195,14 @@ impl Hud {
             doppler_str,
             star_lbl,
             if planet_enabled { "ON" } else { "OFF" },
+            backend_tag,
             pause_tag,
             fps
         );
-        let status_compact = format!("{} {} · {} {}{} · {:.0} FPS", you_lbl, local_str, earth_lbl, far_str, pause_tag, fps);
+        let status_compact = format!(
+            "{} {} · {} {} · [{}]{} · {:.0} FPS",
+            you_lbl, local_str, earth_lbl, far_str, backend_tag, pause_tag, fps
+        );
 
         let title_len = title_full.chars().count();
         let status_len = status_full.chars().count();

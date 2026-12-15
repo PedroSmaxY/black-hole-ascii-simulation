@@ -4,7 +4,7 @@ use crate::physics::black_hole::{BlackHole, DopplerMode, MetricModel, OrbitingPl
 use crate::render::buffer::{FrameBuffer, RenderMode};
 use crate::render::camera::{Camera, CameraPreset};
 use crate::render::hud::{Hud, Lang};
-use crate::render::raycaster::Raycaster;
+use crate::render::raycaster::{Raycaster, RenderBackend};
 use crate::terminal::{TerminalEvent, TerminalManager};
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::io::{stdout, Write};
@@ -30,15 +30,26 @@ pub struct App {
 
 impl App {
     pub fn new(initial_mode: RenderMode, lang: Lang) -> Self {
+        Self::with_config(initial_mode, lang, RenderBackend::Auto, 1)
+    }
+
+    pub fn with_config(
+        initial_mode: RenderMode,
+        lang: Lang,
+        backend: RenderBackend,
+        samples_per_pixel: u32,
+    ) -> Self {
         let (cols, lines) = TerminalManager::size();
         let buffer = FrameBuffer::new(cols, lines, initial_mode);
         let v_height = buffer.virtual_height();
+        let mut raycaster = Raycaster::with_backend(cols, v_height, backend);
+        raycaster.set_samples_per_pixel(samples_per_pixel);
 
         Self {
             term: TerminalManager::new(),
             black_hole: BlackHole::new(),
             planet: OrbitingPlanet::s2_star(),
-            raycaster: Raycaster::new(cols, v_height),
+            raycaster,
             camera: Camera::new(),
             buffer,
             time_scale: 1.0,
@@ -54,6 +65,11 @@ impl App {
     }
 
     pub fn run(&mut self) {
+        if let Some(reason) = self.raycaster.fallback_reason() {
+            eprintln!("[black-hole-ascii] GPU unavailable ({reason}); falling back to CPU backend.");
+        }
+        let had_init_fallback = self.raycaster.fallback_reason().is_some();
+
         self.term.init();
         let mut out = stdout();
         let mut last_frame = Instant::now();
@@ -113,6 +129,11 @@ impl App {
             );
 
             if self.show_hud {
+                let backend_tag = if self.raycaster.samples_per_pixel > 1 {
+                    format!("{} {}x", self.raycaster.backend_label(), self.raycaster.samples_per_pixel)
+                } else {
+                    self.raycaster.backend_label()
+                };
                 Hud::render(
                     &mut self.buffer,
                     &self.camera,
@@ -124,6 +145,7 @@ impl App {
                     self.planet.enabled,
                     self.show_help,
                     self.lang,
+                    &backend_tag,
                 );
             }
 
@@ -138,6 +160,11 @@ impl App {
         }
 
         self.term.restore();
+        if !had_init_fallback {
+            if let Some(reason) = self.raycaster.fallback_reason() {
+                eprintln!("[black-hole-ascii] {reason}");
+            }
+        }
     }
 
     fn handle_key(&mut self, code: KeyCode, min_r: f64) {

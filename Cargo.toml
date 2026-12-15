@@ -11,6 +11,9 @@ categories = ["command-line-utilities", "science", "simulation", "rendering"]
 [dependencies]
 crossterm = "0.28"
 rayon = "1.10"
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+pollster = "1"
+bytemuck = { version = "1", features = ["derive"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"
